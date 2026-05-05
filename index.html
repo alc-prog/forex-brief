@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#07090d" />
+  <title>Forex Brief</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;1,400&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #07090d;
+      --surface: #0c1018;
+      --border: #1a2230;
+      --text: #8fa8a0;
+      --text-dim: #2a4035;
+      --label: #2a3a2e;
+      --green: #00e5a0;
+      --yellow: #f5c542;
+      --red: #ff4d6d;
+      --mono: 'DM Mono', monospace;
+      --serif: 'Lora', Georgia, serif;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--serif);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      min-height: 100vh;
+      min-height: -webkit-fill-available;
+      display: flex;
+      flex-direction: column;
+      padding: env(safe-area-inset-top, 16px) 20px env(safe-area-inset-bottom, 20px);
+      padding-top: max(env(safe-area-inset-top), 20px);
+    }
+
+    /* ── Top bar ── */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .topbar-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--label);
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+    }
+    .refresh-btn {
+      background: none;
+      border: none;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--label);
+      letter-spacing: 0.15em;
+      cursor: pointer;
+      padding: 6px 0 6px 12px;
+      -webkit-tap-highlight-color: transparent;
+      transition: color 0.2s;
+    }
+    .refresh-btn:active { color: var(--green); }
+    .refresh-btn:disabled { opacity: 0.4; }
+
+    /* ── Bubble ── */
+    .bubble-wrap { position: relative; flex: 1; display: flex; flex-direction: column; }
+    .avatar-dot {
+      position: absolute;
+      top: -5px; left: -5px;
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: var(--label);
+      transition: background 0.4s, box-shadow 0.4s;
+      z-index: 1;
+    }
+    .avatar-dot.online  { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .avatar-dot.loading { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); }
+    .avatar-dot.error   { background: var(--red);   box-shadow: 0 0 8px var(--red); }
+
+    .bubble {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      border-top-left-radius: 3px;
+      padding: 22px 22px;
+      flex: 1;
+    }
+
+    .briefing-text {
+      font-family: var(--serif);
+      font-size: 15px;
+      line-height: 1.9;
+      color: var(--text);
+    }
+    .briefing-text p + p { margin-top: 16px; }
+
+    /* Typing cursor */
+    .cursor {
+      display: inline-block;
+      width: 2px; height: 1em;
+      background: #4a7a6a;
+      margin-left: 2px;
+      vertical-align: text-bottom;
+      animation: blink 0.9s step-end infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    /* Loading state */
+    .loading-text {
+      font-family: var(--serif);
+      font-style: italic;
+      font-size: 15px;
+      color: var(--text-dim);
+    }
+    .loading-text::after {
+      content: '';
+      animation: dots 1.4s steps(3, end) infinite;
+    }
+    @keyframes dots {
+      0%   { content: ''; }
+      33%  { content: '.'; }
+      66%  { content: '..'; }
+      100% { content: '...'; }
+    }
+
+    /* Error */
+    .error-text {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--red);
+      letter-spacing: 0.04em;
+      line-height: 1.6;
+    }
+
+    /* ── Verdict ── */
+    .verdict {
+      margin-top: 12px;
+      border-radius: 8px;
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      animation: pop 0.35s cubic-bezier(0.34,1.56,0.64,1) both;
+    }
+    @keyframes pop { from { opacity:0; transform:scale(0.95); } to { opacity:1; transform:none; } }
+    .verdict-icon { font-size: 20px; line-height: 1; flex-shrink: 0; }
+    .verdict-label {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.15em;
+      margin-bottom: 4px;
+    }
+    .verdict-reason {
+      font-family: var(--serif);
+      font-style: italic;
+      font-size: 13px;
+      line-height: 1.5;
+      opacity: 0.7;
+    }
+
+    /* ── Footer ── */
+    .footer {
+      margin-top: 10px;
+      font-family: var(--mono);
+      font-size: 9px;
+      color: #1a2830;
+      letter-spacing: 0.1em;
+      text-align: right;
+    }
+
+    /* ── Install banner ── */
+    .install-banner {
+      margin-bottom: 14px;
+      background: rgba(0,229,160,0.07);
+      border: 1px solid rgba(0,229,160,0.15);
+      border-radius: 8px;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      animation: rise 0.4s ease both;
+    }
+    .install-banner-text {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: #3a8060;
+      letter-spacing: 0.08em;
+      line-height: 1.5;
+    }
+    .install-btn {
+      background: rgba(0,229,160,0.12);
+      border: 1px solid rgba(0,229,160,0.25);
+      border-radius: 4px;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--green);
+      letter-spacing: 0.1em;
+      padding: 5px 10px;
+      cursor: pointer;
+      white-space: nowrap;
+      -webkit-tap-highlight-color: transparent;
+      flex-shrink: 0;
+    }
+    .dismiss-btn {
+      background: none;
+      border: none;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: #2a3a2e;
+      cursor: pointer;
+      padding: 4px;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    @keyframes rise { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+  </style>
+</head>
+<body>
+
+  <div id="install-banner" class="install-banner" style="display:none;">
+    <div class="install-banner-text">ADD TO HOME SCREEN<br>FOR WIDGET ACCESS</div>
+    <button class="install-btn" id="install-btn">INSTALL</button>
+    <button class="dismiss-btn" id="dismiss-btn">✕</button>
+  </div>
+
+  <div class="topbar">
+    <div class="topbar-label" id="date-label">— · Morning Brief</div>
+    <button class="refresh-btn" id="refresh-btn" onclick="loadBrief(true)">↻ REFRESH</button>
+  </div>
+
+  <div class="bubble-wrap">
+    <div class="avatar-dot" id="avatar-dot"></div>
+    <div class="bubble" id="bubble">
+      <div class="loading-text">Checking the wires</div>
+    </div>
+  </div>
+
+  <div id="verdict-wrap"></div>
+
+  <div class="footer">CACHED DAILY · NOT FINANCIAL ADVICE</div>
+
+  <script>
+    const STORAGE_KEY = 'forex_brief_pwa_v1';
+    const DISMISS_KEY = 'install_dismissed';
+
+    const SYSTEM_PROMPT = `You are a sharp, experienced forex analyst giving a trader their morning briefing — like a trusted colleague catching them up before the session.
+
+The trader uses a 1H/4H IMACD system, trades intraday-positional (not scalping), and cares about: what's driving markets RIGHT NOW, what's carrying over from yesterday, what's scheduled today that could move things, and whether it's worth trading or sitting on hands.
+
+Write in a natural, conversational tone — like you're talking to them, not writing a report. Use flowing prose. No bullet points, no headers, no markdown. Just talk.
+
+Structure your response as 3-4 natural paragraphs:
+1. The dominant theme right now — what's the main thing driving markets today? Is it carrying over from yesterday or something new?
+2. What's on the calendar today and what to expect — be specific about times (GMT) and likely impact
+3. Which pairs/currencies are most interesting and why — where is there clear directional bias, and where is it a mess to avoid
+4. Your honest take — is today a good session to trade, or is it a sit and watch day? Why?
+
+Keep it under 200 words total. Be direct, specific, and honest. If it's a thin or trappy day, say so. Search for today's actual news before responding.
+
+Respond with ONLY a JSON object, no markdown, no backticks:
+{
+  "briefing": "your full conversational briefing as one string with paragraph breaks as \\n\\n",
+  "verdict": "trade" | "watch" | "sit-out",
+  "verdict_reason": "one short punchy sentence explaining the verdict",
+  "date": "YYYY-MM-DD"
+}`;
+
+    const VERDICTS = {
+      'trade':   { label: 'TRADE IT',           color: '#00e5a0', bg: 'rgba(0,229,160,0.1)',  border: 'rgba(0,229,160,0.15)',  icon: '▶' },
+      'watch':   { label: 'WATCH CLOSELY',       color: '#f5c542', bg: 'rgba(245,197,66,0.1)', border: 'rgba(245,197,66,0.15)', icon: '◉' },
+      'sit-out': { label: 'SIT THIS ONE OUT',    color: '#ff4d6d', bg: 'rgba(255,77,109,0.1)', border: 'rgba(255,77,109,0.15)', icon: '◼' },
+    };
+
+    let isTyping = false;
+    let deferredPrompt = null;
+
+    // PWA install prompt
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault();
+      deferredPrompt = e;
+      if (!localStorage.getItem(DISMISS_KEY)) {
+        document.getElementById('install-banner').style.display = 'flex';
+      }
+    });
+
+    document.getElementById('install-btn').onclick = async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      document.getElementById('install-banner').style.display = 'none';
+    };
+
+    document.getElementById('dismiss-btn').onclick = () => {
+      localStorage.setItem(DISMISS_KEY, '1');
+      document.getElementById('install-banner').style.display = 'none';
+    };
+
+    function isSameDay(dateStr) {
+      if (!dateStr) return false;
+      const now = new Date();
+      return dateStr === now.toISOString().split('T')[0];
+    }
+
+    function setDot(state) {
+      const dot = document.getElementById('avatar-dot');
+      dot.className = 'avatar-dot ' + state;
+    }
+
+    function setRefreshDisabled(val) {
+      document.getElementById('refresh-btn').disabled = val;
+      document.getElementById('refresh-btn').textContent = val ? 'FETCHING…' : '↻ REFRESH';
+    }
+
+    function showLoading() {
+      setDot('loading');
+      document.getElementById('bubble').innerHTML = '<div class="loading-text">Checking the wires</div>';
+      document.getElementById('verdict-wrap').innerHTML = '';
+    }
+
+    function showError(msg) {
+      setDot('error');
+      document.getElementById('bubble').innerHTML = `<div class="error-text">Couldn't fetch today's brief.<br>${msg}</div>`;
+    }
+
+    function typeText(text, container, onDone) {
+      isTyping = true;
+      let idx = 0;
+      let html = '';
+      const paragraphs = text.split('\n\n');
+      let paraIdx = 0;
+      let charInPara = 0;
+      let fullText = '';
+
+      // Build flat char array with para tracking
+      const chars = [];
+      paragraphs.forEach((p, pi) => {
+        [...p].forEach(c => chars.push({ c, pi }));
+        if (pi < paragraphs.length - 1) {
+          chars.push({ c: '\n\n', pi });
+        }
+      });
+
+      container.innerHTML = '<span id="typed-out"></span><span class="cursor"></span>';
+      const typed = document.getElementById('typed-out');
+
+      function tick() {
+        if (idx >= chars.length) {
+          isTyping = false;
+          // Render final as proper paragraphs
+          container.innerHTML = paragraphs.map(p => `<p>${p}</p>`).join('');
+          if (onDone) onDone();
+          return;
+        }
+        const { c } = chars[idx];
+        if (c === '\n\n') {
+          fullText += '\n\n';
+        } else {
+          fullText += c;
+        }
+        // Render paragraphs so far
+        const parts = fullText.split('\n\n');
+        typed.innerHTML = parts.map((p, i) =>
+          i < parts.length - 1 ? `<p style="margin-bottom:16px">${p}</p>` : `<p>${p}</p>`
+        ).join('');
+        idx++;
+        const delay = (c === '.' || c === ',') ? 28 : 7;
+        setTimeout(tick, delay);
+      }
+      tick();
+    }
+
+    function showBrief(data, animate) {
+      setDot('online');
+      document.getElementById('date-label').textContent = (data.date ?? '') + ' · Morning Brief';
+
+      const bubble = document.getElementById('bubble');
+      bubble.innerHTML = '<div class="briefing-text" id="brief-content"></div>';
+      const content = document.getElementById('brief-content');
+
+      const v = VERDICTS[data.verdict] ?? VERDICTS['watch'];
+
+      function renderVerdict() {
+        document.getElementById('verdict-wrap').innerHTML = `
+          <div class="verdict" style="background:${v.bg};border:1px solid ${v.border}">
+            <div class="verdict-icon" style="color:${v.color}">${v.icon}</div>
+            <div>
+              <div class="verdict-label" style="color:${v.color}">${v.label}</div>
+              <div class="verdict-reason" style="color:${v.color}">${data.verdict_reason ?? ''}</div>
+            </div>
+          </div>`;
+      }
+
+      if (animate) {
+        typeText(data.briefing, content, () => setTimeout(renderVerdict, 300));
+      } else {
+        content.innerHTML = data.briefing.split('\n\n').map(p => `<p>${p}</p>`).join('');
+        renderVerdict();
+      }
+    }
+
+    async function fetchBrief() {
+      const today = new Date().toISOString().split('T')[0];
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 1000,
+          system: SYSTEM_PROMPT,
+          tools: [{ type: 'web_search_20250305', name: 'web_search' }],
+          messages: [{
+            role: 'user',
+            content: `What's happening in forex markets today? Today is ${today}. UTC time: ${new Date().toUTCString()}. Search for the latest news first.`
+          }]
+        })
+      });
+      if (!res.ok) throw new Error(`API ${res.status}`);
+      const d = await res.json();
+      const tb = d.content.find(b => b.type === 'text');
+      if (!tb) throw new Error('No response text');
+      const clean = tb.text.replace(/```json|```/g, '').trim();
+      return JSON.parse(clean);
+    }
+
+    async function loadBrief(force = false) {
+      if (isTyping) return;
+
+      // Try cache
+      if (!force) {
+        try {
+          const cached = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+          if (cached && isSameDay(cached.date)) {
+            showBrief(cached, false);
+            return;
+          }
+        } catch {}
+      }
+
+      showLoading();
+      setRefreshDisabled(true);
+      try {
+        const data = await fetchBrief();
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        showBrief(data, true);
+      } catch (e) {
+        showError(e.message);
+      } finally {
+        setRefreshDisabled(false);
+      }
+    }
+
+    // Service worker registration
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+
+    loadBrief();
+  </script>
+</body>
+</html>
